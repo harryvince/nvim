@@ -14,11 +14,10 @@ return {
       },
       { "Bilal2453/luvit-meta", lazy = true },
       "saghen/blink.cmp",
-      "williamboman/mason.nvim",
-      "williamboman/mason-lspconfig.nvim",
+      "mason-org/mason.nvim",
+      "mason-org/mason-lspconfig.nvim",
       "WhoIsSethDaniel/mason-tool-installer.nvim",
       "j-hui/fidget.nvim",
-      "https://git.sr.ht/~whynothugo/lsp_lines.nvim",
       "b0o/SchemaStore.nvim",
       { -- to deal with how incredibly slow typescript is
         "pmizio/typescript-tools.nvim",
@@ -28,8 +27,6 @@ return {
     config = function()
       local capabilities = require("blink.cmp").get_lsp_capabilities()
 
-      local lspconfig = require("lspconfig")
-
       -- schema_store url https://www.schemastore.org/api/json/catalog.json
 
       local servers = {
@@ -37,7 +34,8 @@ return {
         bashls = {},
         dockerls = {},
         lua_ls = { server_capabilities = { semanticTokensProvider = vim.NIL } },
-        biome = { root_dir = lspconfig.util.root_pattern("biome.json") },
+        -- nvim-lspconfig's biome config only attaches where a biome.json(c) exists
+        biome = {},
         jsonls = {
           server_capabilities = { documentFormattingProvider = false },
           settings = {
@@ -68,7 +66,7 @@ return {
           },
         },
         tailwindcss = {
-          filetypes = { "javascriptreact", "typescriptreact", "astro", "astro-markdown", "svelte" },
+          filetypes = { "javascriptreact", "typescriptreact", "astro", "svelte" },
         },
         terraformls = {},
         gopls = {},
@@ -97,20 +95,24 @@ return {
             ".git",
           },
         },
-        taplo = {
-          -- See all the setting options
-          -- https://github.com/tamasfe/taplo/blob/master/editors/vscode/package.json
-          settings = {
-            evenBetterToml = {
-              configFile = { enabled = true },
-              schema = {
-                enabled = true,
-                catalogs = { "https://www.schemastore.org/api/json/catalog.json" },
-                associations = {
-                  ["mise.toml"] = "https://mise.jdx.dev/schema/mise.json",
-                },
-              },
-            },
+        -- taplo is unmaintained and deprecated in nvim-lspconfig; tombi replaces it.
+        -- Schemas come from the SchemaStore catalog (which covers mise.toml),
+        -- and per-project settings go in tombi.toml.
+        -- https://tombi-toml.github.io/tombi/
+        tombi = {
+          handlers = {
+            -- tombi answers the first diagnostic pull before its schemas load,
+            -- then asks for a refresh. Neovim 0.12 only re-pulls workspace
+            -- diagnostics for servers that support them, which don't reach
+            -- open buffers, so the first TOML file showed nothing until edited.
+            ["workspace/diagnostic/refresh"] = function(err, result, ctx)
+              local ret = vim.lsp.diagnostic.on_refresh(err, result, ctx)
+              local client = vim.lsp.get_client_by_id(ctx.client_id)
+              for bufnr in pairs(client and client.attached_buffers or {}) do
+                vim.lsp.diagnostic._refresh(bufnr, ctx.client_id)
+              end
+              return ret
+            end,
           },
         },
       }
@@ -169,16 +171,22 @@ return {
 
           local ts = require("telescope.builtin")
 
-          vim.opt_local.omnifunc = "v:lua.vim.lsp.omnifunc"
-          vim.keymap.set("n", "gd", ts.lsp_definitions, { buffer = 0 })
-          vim.keymap.set("n", "<leader>rr", ts.lsp_references, { buffer = 0 })
-          vim.keymap.set("n", "gD", vim.lsp.buf.declaration, { buffer = 0 })
-          vim.keymap.set("n", "gT", vim.lsp.buf.type_definition, { buffer = 0 })
-          vim.keymap.set("n", "K", vim.lsp.buf.hover, { buffer = 0 })
-          vim.keymap.set("n", "<leader>vd", vim.diagnostic.open_float, { buffer = 0 })
+          -- LspAttach can fire for a buffer that isn't the current one, so map
+          -- on args.buf rather than buffer 0.
+          local function map(lhs, rhs)
+            vim.keymap.set("n", lhs, rhs, { buffer = bufnr })
+          end
 
-          vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { buffer = 0 })
-          vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, { buffer = 0 })
+          vim.bo[bufnr].omnifunc = "v:lua.vim.lsp.omnifunc"
+          map("gd", ts.lsp_definitions)
+          map("<leader>rr", ts.lsp_references)
+          map("gD", vim.lsp.buf.declaration)
+          map("gT", vim.lsp.buf.type_definition)
+          map("K", vim.lsp.buf.hover)
+          map("<leader>vd", vim.diagnostic.open_float)
+
+          map("<leader>rn", vim.lsp.buf.rename)
+          map("<leader>ca", vim.lsp.buf.code_action)
 
           local filetype = vim.bo[bufnr].filetype
           if disable_semantic_tokens[filetype] then
@@ -238,7 +246,7 @@ return {
         },
       })
 
-      require("lsp_lines").setup()
+      -- virtual_lines is built into Neovim 0.11+, so lsp_lines.nvim is no longer needed
       vim.diagnostic.config({ virtual_text = true, virtual_lines = false })
 
       vim.keymap.set("", "<leader>ll", function()

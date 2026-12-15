@@ -6,7 +6,7 @@ return {
       formatters_by_ft = {
         lua = { "stylua" },
         sh = { "shfmt" },
-        python = { "ruff" },
+        python = { "ruff_organize_imports", "ruff_format" },
         go = { "gofmt" },
       },
       format_on_save = function(bufnr)

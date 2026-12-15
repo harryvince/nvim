@@ -37,7 +37,7 @@ return {
               return "]c"
             end
             vim.schedule(function()
-              gs.next_hunk()
+              gs.nav_hunk("next")
             end)
 
             return "<Ignore>"
@@ -48,7 +48,7 @@ return {
               return "[c"
             end
             vim.schedule(function()
-              gs.prev_hunk()
+              gs.nav_hunk("prev")
             end)
             return "<Ignore>"
           end, { expr = true })
@@ -56,7 +56,7 @@ return {
           -- Actions
           map("n", "<leader>gs", gs.toggle_signs)
           map("n", "<leader>tb", gs.toggle_current_line_blame)
-          map("n", "<leader>td", gs.toggle_deleted)
+          map("n", "<leader>td", gs.preview_hunk_inline)
         end,
       })
 

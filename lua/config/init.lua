@@ -1,16 +1,14 @@
+-- Load a project's .nvim.lua / .nvimrc / .exrc, but only after you :trust it
+vim.o.exrc = true
+
 require("config.keymaps")
 require("config.set")
 require("config.utils")
 require("config.files")
 require("config.autocmds")
 
-local local_vimrc = vim.fn.getcwd() .. "/.nvimrc"
-if vim.fn.filereadable(local_vimrc) == 1 then
-  vim.cmd("source " .. vim.fn.fnameescape(local_vimrc))
-end
-
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
   vim.fn.system({
     "git",
     "clone",
@@ -26,5 +24,6 @@ require("lazy").setup({
   { import = "plugins" },
 }, {
   dev = { path = "~/dev/nvim-plugins/" },
+  rocks = { enabled = false }, -- no plugin here needs luarocks
   change_detection = { notify = false },
 })
