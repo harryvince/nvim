@@ -13,6 +13,11 @@ local lsp_formatters = {
   python = "ruff",
 }
 
+-- Fields this config sets on the oxfmt client (see also lsp.lua).
+---@class FormatClient: vim.lsp.Client
+---@field oxfmt_ready? boolean
+---@field attached_at? integer
+
 local function notify_failure(msg)
   vim.schedule(function()
     vim.notify("Format failed: " .. vim.trim(msg), vim.log.levels.ERROR)
@@ -27,7 +32,7 @@ end
 -- as ready anyway.
 local function wait_for_server(bufnr, name)
   local function ready()
-    local client = vim.lsp.get_clients({ bufnr = bufnr, name = name })[1]
+    local client = vim.lsp.get_clients({ bufnr = bufnr, name = name })[1] --[[@as FormatClient?]]
     if not client then
       return false
     end
@@ -96,16 +101,16 @@ local function explain_oxfmt_failure(bufnr)
     return
   end
   local client = vim.lsp.get_clients({ bufnr = bufnr, name = "oxfmt" })[1]
-  if not client then
+  if not client or type(client.config.cmd) ~= "table" then
     return
   end
   local path = vim.api.nvim_buf_get_name(bufnr)
   local text = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n") .. "\n"
-  local cmd = vim.list_extend({}, client.config.cmd)
+  local cmd = vim.list_extend({}, client.config.cmd --[[@as string[] ]])
   cmd[#cmd] = "--stdin-filepath=" .. path -- replace "--lsp"
   vim.system(cmd, { stdin = text, cwd = vim.fs.dirname(path) }, function(res)
     if res.code ~= 0 then
-      notify_failure("Formatter 'oxfmt' error:\n" .. vim.trim(res.stderr ~= "" and res.stderr or res.stdout))
+      notify_failure("Formatter 'oxfmt' error:\n" .. vim.trim(res.stderr ~= "" and res.stderr or res.stdout or ""))
     end
   end)
 end
@@ -133,6 +138,7 @@ return {
           ruff_organize_imports(bufnr)
         end
 
+        -- conform accepts a callback as a second return value.
         return {
           lsp_format = "fallback",
           -- Errors are reported in full by the callback below instead.
@@ -144,6 +150,7 @@ return {
             end
             return true
           end,
+          ---@diagnostic disable-next-line: redundant-return-value
         }, function(err, did_edit)
           if err then
             notify_failure(err)
@@ -156,7 +163,7 @@ return {
 
     vim.api.nvim_create_autocmd("LspAttach", {
       callback = function(args)
-        local client = vim.lsp.get_client_by_id(args.data.client_id)
+        local client = vim.lsp.get_client_by_id(args.data.client_id) --[[@as FormatClient?]]
         if client and client.name == "oxfmt" then
           client.attached_at = client.attached_at or vim.uv.hrtime()
         end

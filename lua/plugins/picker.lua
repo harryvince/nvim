@@ -1,51 +1,43 @@
 return {
-  "nvim-telescope/telescope.nvim",
-  dependencies = {
-    "nvim-lua/plenary.nvim",
-    "nvim-telescope/telescope-ui-select.nvim",
-    { "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
-  },
+  "ibhagwan/fzf-lua",
   config = function()
-    local ts = require("telescope.builtin")
-    require("telescope").setup({
-      defaults = {
-        results_title = false,
-        layout_strategy = "vertical",
-        layout_config = { height = 0.95 },
-        file_ignore_patterns = {
-          "node_modules",
-          ".git/",
-          ".venv/",
-          "\\.terraform/",
-        },
+    local fzf = require("fzf-lua")
+    fzf.setup({
+      winopts = {
+        height = 0.95,
+        preview = { layout = "vertical" },
       },
-      pickers = {
-        find_files = { hidden = true, previewer = false },
-        git_files = { previewer = false },
-        current_buffer_fuzzy_find = { previewer = false },
-        live_grep = { additional_args = { "--hidden" }, disable_devicons = true },
+      file_ignore_patterns = {
+        "node_modules/",
+        "%.git/",
+        "%.venv/",
+        "%.terraform/",
       },
-      extensions = { fzf = {}, ["ui-select"] = {
-        require("telescope.themes").get_dropdown({}),
-      } },
+      files = { hidden = true, previewer = false },
+      git = { files = { previewer = false } },
+      blines = { previewer = false },
+      grep = {
+        hidden = true,
+        file_icons = false,
+      },
     })
-    require("telescope").load_extension("fzf")
-    require("telescope").load_extension("ui-select")
+    -- Use fzf-lua for vim.ui.select (code actions etc.).
+    fzf.register_ui_select()
 
-    vim.keymap.set("n", "<leader>pf", ts.find_files, { desc = "Telescope find files" })
+    vim.keymap.set("n", "<leader>pf", fzf.files, { desc = "Find files" })
     vim.keymap.set("n", "<leader>pF", function()
-      ts.find_files({ cwd = vim.fn.expand("%:p:h") })
-    end, { desc = "Telescope find files (cwd)" })
-    vim.keymap.set("n", "<C-p>", ts.git_files, { desc = "Telescope git files" })
-    vim.keymap.set("n", "<leader>ps", ts.live_grep, { desc = "Telescope live grep" })
+      fzf.files({ cwd = vim.fn.expand("%:p:h") })
+    end, { desc = "Find files (cwd)" })
+    vim.keymap.set("n", "<C-p>", fzf.git_files, { desc = "Git files" })
+    vim.keymap.set("n", "<leader>ps", fzf.live_grep, { desc = "Live grep" })
     vim.keymap.set("n", "<leader>pS", function()
-      ts.live_grep({ cwd = vim.fn.expand("%:p:h") })
-    end, { desc = "Telescope live grep" })
-    vim.keymap.set("n", "<leader>/", ts.current_buffer_fuzzy_find, { desc = "Telescope current buffer fuzzy find" })
-    vim.keymap.set("n", "<leader>bf", ts.buffers, { desc = "Telescope buffers" })
+      fzf.live_grep({ cwd = vim.fn.expand("%:p:h") })
+    end, { desc = "Live grep (cwd)" })
+    vim.keymap.set("n", "<leader>/", fzf.blines, { desc = "Current buffer fuzzy find" })
+    vim.keymap.set("n", "<leader>bf", fzf.buffers, { desc = "Buffers" })
     vim.keymap.set("n", "<leader>sp", function()
-      require("telescope.builtin").spell_suggest(require("telescope.themes").get_cursor({}))
-    end, { desc = "Telescope spelling suggestions" })
-    vim.keymap.set("n", "<leader>:", ts.command_history, { desc = "Telescope previous commands" })
+      fzf.spell_suggest({ winopts = { relative = "cursor", row = 1, col = 0, height = 0.3, width = 0.3 } })
+    end, { desc = "Spelling suggestions" })
+    vim.keymap.set("n", "<leader>:", fzf.command_history, { desc = "Previous commands" })
   end,
 }

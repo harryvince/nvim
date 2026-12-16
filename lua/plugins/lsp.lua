@@ -98,7 +98,7 @@ return {
             -- oxfmt returns no edits until it has fetched its settings, so
             -- formatting.lua waits for this before formatting on save.
             ["workspace/configuration"] = function(err, params, ctx)
-              local client = vim.lsp.get_client_by_id(ctx.client_id)
+              local client = vim.lsp.get_client_by_id(ctx.client_id) --[[@as FormatClient?]]
               if client then
                 client.oxfmt_ready = true
               end
@@ -180,7 +180,7 @@ return {
             settings = {}
           end
 
-          local ts = require("telescope.builtin")
+          local fzf = require("fzf-lua")
 
           -- LspAttach can fire for a buffer that isn't the current one, so map
           -- on args.buf rather than buffer 0.
@@ -189,8 +189,8 @@ return {
           end
 
           vim.bo[bufnr].omnifunc = "v:lua.vim.lsp.omnifunc"
-          map("gd", ts.lsp_definitions)
-          map("<leader>rr", ts.lsp_references)
+          map("gd", fzf.lsp_definitions)
+          map("<leader>rr", fzf.lsp_references)
           map("gD", vim.lsp.buf.declaration)
           map("gT", vim.lsp.buf.type_definition)
           map("K", vim.lsp.buf.hover)
