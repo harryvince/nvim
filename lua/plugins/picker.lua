@@ -1,3 +1,13 @@
+-- Hide these folders wherever they are, matching whole folder names only
+-- (so `my.terraform/` isn't caught by `.terraform`).
+local ignored_dirs = { "node_modules", ".git", ".venv", ".terraform" }
+local file_ignore_patterns = {}
+for _, dir in ipairs(ignored_dirs) do
+  local escaped = vim.pesc(dir) .. "/"
+  table.insert(file_ignore_patterns, "^" .. escaped)
+  table.insert(file_ignore_patterns, "/" .. escaped)
+end
+
 return {
   "ibhagwan/fzf-lua",
   config = function()
@@ -7,18 +17,16 @@ return {
         height = 0.95,
         preview = { layout = "vertical" },
       },
-      file_ignore_patterns = {
-        "node_modules/",
-        "%.git/",
-        "%.venv/",
-        "%.terraform/",
-      },
+      file_ignore_patterns = file_ignore_patterns,
       files = { hidden = true, previewer = false },
       git = { files = { previewer = false } },
       blines = { previewer = false },
       grep = {
         hidden = true,
         file_icons = false,
+        -- fzf-lua reads text after " --" as a file glob, so searching for
+        -- e.g. "pnpm --filter" would break. Search the text as typed.
+        rg_glob = false,
       },
     })
     -- Use fzf-lua for vim.ui.select (code actions etc.).
