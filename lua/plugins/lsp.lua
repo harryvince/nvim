@@ -94,6 +94,17 @@ return {
             "package.json",
             ".git",
           },
+          handlers = {
+            -- oxfmt returns no edits until it has fetched its settings, so
+            -- formatting.lua waits for this before formatting on save.
+            ["workspace/configuration"] = function(err, params, ctx)
+              local client = vim.lsp.get_client_by_id(ctx.client_id)
+              if client then
+                client.oxfmt_ready = true
+              end
+              return vim.lsp.handlers["workspace/configuration"](err, params, ctx)
+            end,
+          },
         },
         -- taplo is unmaintained and deprecated in nvim-lspconfig; tombi replaces it.
         -- Schemas come from the SchemaStore catalog (which covers mise.toml),
