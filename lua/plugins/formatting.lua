@@ -1,14 +1,16 @@
--- Filetypes formatted only by the oxfmt language server (see lsp.lua).
-local oxfmt_filetypes = {
-  javascript = true,
-  javascriptreact = true,
-  typescript = true,
-  typescriptreact = true,
-  json = true,
-  jsonc = true,
-  yaml = true,
-  toml = true,
-  markdown = true,
+-- Filetypes formatted only by a language server, so no formatter process
+-- starts on save (see lsp.lua).
+local lsp_formatters = {
+  javascript = "oxfmt",
+  javascriptreact = "oxfmt",
+  typescript = "oxfmt",
+  typescriptreact = "oxfmt",
+  json = "oxfmt",
+  jsonc = "oxfmt",
+  yaml = "oxfmt",
+  toml = "oxfmt",
+  markdown = "oxfmt",
+  python = "ruff",
 }
 
 local function notify_failure(msg)
@@ -17,25 +19,70 @@ local function notify_failure(msg)
   end)
 end
 
--- oxfmt takes ~100ms after a buffer opens to attach and fetch its settings
--- (see the handler in lsp.lua). It returns no edits before then, so a quick
--- save would be skipped. Wait briefly for it.
-local function wait_for_oxfmt(bufnr)
+-- A language server takes a moment to start after a buffer opens, and oxfmt
+-- also returns no edits until it has fetched its settings (see the handler in
+-- lsp.lua). Wait briefly so a quick save isn't skipped, but only once per
+-- buffer, so a server that never starts can't slow every save. Some oxfmt
+-- versions may never ask for settings, so a second after attaching it counts
+-- as ready anyway.
+local function wait_for_server(bufnr, name)
   local function ready()
-    local client = vim.lsp.get_clients({ bufnr = bufnr, name = "oxfmt" })[1]
-    return client ~= nil and client.oxfmt_ready == true
+    local client = vim.lsp.get_clients({ bufnr = bufnr, name = name })[1]
+    if not client then
+      return false
+    end
+    if name ~= "oxfmt" or client.oxfmt_ready then
+      return true
+    end
+    return client.attached_at ~= nil and vim.uv.hrtime() - client.attached_at > 1e9
   end
-  if ready() or vim.wait(2000, ready, 10) then
+  if ready() then
     return true
   end
-  vim.notify("oxfmt is not ready; saved without formatting", vim.log.levels.WARN)
+  local cmd = (vim.lsp.config[name] or {}).cmd
+  local installed = type(cmd) ~= "table" or vim.fn.executable(cmd[1]) == 1
+  if vim.b[bufnr].format_waited or not installed then
+    return false
+  end
+  vim.b[bufnr].format_waited = true
+  if vim.wait(2000, ready, 10) then
+    return true
+  end
+  vim.notify(name .. " is not ready; saved without formatting", vim.log.levels.WARN)
   return false
+end
+
+-- ruff formats through the language server, but sorting imports is a code
+-- action rather than part of formatting.
+local function ruff_organize_imports(bufnr)
+  local client = vim.lsp.get_clients({ bufnr = bufnr, name = "ruff" })[1]
+  if not client then
+    return
+  end
+  local params = {
+    textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+    range = {
+      start = { line = 0, character = 0 },
+      ["end"] = { line = vim.api.nvim_buf_line_count(bufnr), character = 0 },
+    },
+    context = { only = { "source.organizeImports.ruff" }, diagnostics = {} },
+  }
+  local res = client:request_sync("textDocument/codeAction", params, 1000, bufnr)
+  for _, action in ipairs(res and res.result or {}) do
+    if not action.edit then
+      local resolved = client:request_sync("codeAction/resolve", action, 1000, bufnr)
+      action = resolved and resolved.result or action
+    end
+    if action.edit then
+      vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
+    end
+  end
 end
 
 local function has_syntax_error(bufnr)
   local ok, parser = pcall(vim.treesitter.get_parser, bufnr)
   if not ok or not parser then
-    return true -- no parser to tell us, so let oxfmt check it
+    return false -- no parser to tell us; don't start a process on every save
   end
   local tree = parser:parse()[1]
   return tree ~= nil and tree:root():has_error()
@@ -71,7 +118,6 @@ return {
       formatters_by_ft = {
         lua = { "stylua" },
         sh = { "shfmt" },
-        python = { "ruff_organize_imports", "ruff_format" },
         go = { "gofmt" },
       },
       format_on_save = function(bufnr)
@@ -79,9 +125,12 @@ return {
           return
         end
 
-        local uses_oxfmt = oxfmt_filetypes[vim.bo[bufnr].filetype]
-        if uses_oxfmt and not wait_for_oxfmt(bufnr) then
+        local server = lsp_formatters[vim.bo[bufnr].filetype]
+        if server and not wait_for_server(bufnr, server) then
           return
+        end
+        if server == "ruff" then
+          ruff_organize_imports(bufnr)
         end
 
         return {
@@ -90,17 +139,26 @@ return {
           quiet = true,
           timeout_ms = 1000,
           filter = function(client)
-            if uses_oxfmt then
-              return client.name == "oxfmt"
+            if server then
+              return client.name == server
             end
             return true
           end,
         }, function(err, did_edit)
           if err then
             notify_failure(err)
-          elseif uses_oxfmt and not did_edit then
+          elseif server == "oxfmt" and not did_edit then
             explain_oxfmt_failure(bufnr)
           end
+        end
+      end,
+    })
+
+    vim.api.nvim_create_autocmd("LspAttach", {
+      callback = function(args)
+        local client = vim.lsp.get_client_by_id(args.data.client_id)
+        if client and client.name == "oxfmt" then
+          client.attached_at = client.attached_at or vim.uv.hrtime()
         end
       end,
     })
