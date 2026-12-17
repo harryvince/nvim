@@ -13,6 +13,12 @@ return {
   config = function()
     local fzf = require("fzf-lua")
     fzf.setup({
+      actions = {
+        files = {
+          true,
+          ["ctrl-q"] = { fn = fzf.actions.file_sel_to_qf, prefix = "select-all" },
+        },
+      },
       winopts = {
         height = 0.95,
         preview = { layout = "vertical" },
